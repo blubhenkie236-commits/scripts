@@ -1,0 +1,1282 @@
+local BUTTON_NAME = "SecretButton"
+local COOLDOWN_DURATION = 600
+local FADE_IN_TIME = 3
+local FADE_OUT_TIME = 3
+local DAMAGE_RADIUS = 1000000000050
+local DAMAGE_AMOUNT = 100 -- geen instant kill
+
+local button = workspace:WaitForChild(BUTTON_NAME)
+local originalColor = button.Color
+local nuke = workspace:WaitForChild("SkillX")
+local TweenService = game:GetService("TweenService")
+local Players = game:GetService("Players")
+
+local cooldown = false
+
+-- Billboard (rustige tekst)
+local billboard = Instance.new("BillboardGui")
+billboard.Size = UDim2.new(0, 220, 0, 50)
+billboard.Adornee = button
+billboard.AlwaysOnTop = true
+billboard.StudsOffset = Vector3.new(0, button.Size.Y/2 + 3, 0)
+billboard.MaxDistance = 50
+billboard.Parent = button
+
+local label = Instance.new("TextLabel")
+label.Size = UDim2.new(1, 0, 1, 0)
+label.BackgroundTransparency = 1
+label.TextColor3 = Color3.new(1, 1, 1)
+label.TextScaled = true
+label.Font = Enum.Font.SourceSansBold
+label.Text = "KABOOM"
+label.Parent = billboard
+
+-- Zachte damage in radius
+local function releaseEnergy()
+	if not nuke.PrimaryPart then return end
+
+	for _, player in pairs(Players:GetPlayers()) do
+		local char = player.Character
+		local hum = char and char:FindFirstChild("Humanoid")
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+
+		if hum and root then
+			local dist = (root.Position - nuke.PrimaryPart.Position).Magnitude
+			if dist <= DAMAGE_RADIUS then
+				hum:TakeDamage(DAMAGE_AMOUNT)
+			end
+		end
+	end
+end
+
+-- Fade helper
+local function fadeNuke(targetTransparency, duration)
+	for _, part in pairs(nuke:GetDescendants()) do
+		if part:IsA("BasePart") then
+			TweenService:Create(
+				part,
+				TweenInfo.new(duration, Enum.EasingStyle.Linear),
+				{Transparency = targetTransparency}
+			):Play()
+		end
+	end
+	task.wait(duration)
+end
+
+button.Touched:Connect(function(hit)
+	local char = hit:FindFirstAncestorWhichIsA("Model")
+	if not char or cooldown then return end
+	if not char:FindFirstChild("Humanoid") then return end
+
+	cooldown = true
+	button.Color = Color3.fromRGB(160, 160, 160) -- rustig grijs
+	label.Text = "CHARGING..."
+
+	-- Fade in
+	fadeNuke(0, FADE_IN_TIME)
+
+	-- Effect
+	releaseEnergy()
+
+	label.Text = "COOLDOWN..."
+
+	-- Fade out
+	fadeNuke(1, FADE_OUT_TIME)
+
+	-- Cooldown timer
+	task.delay(COOLDOWN_DURATION, function()
+		button.Color = originalColor
+		label.Text = "ENERGY DEVICE"
+		cooldown = false
+	end)
+end)
+
+
+
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local player = Players.LocalPlayer
+
+local gui = script.Parent
+local image = gui:WaitForChild("ImageLabel")
+local sound = gui:WaitForChild("damageSound")
+
+-- Set assets
+image.Image = "rbxassetid://16108006598"
+sound.SoundId = "rbxassetid://76019223229682"
+
+-- Start invisible
+image.ImageTransparency = 1
+
+-- Function to show image and play sound
+local function showDeathScreen()
+	sound:Stop()
+	sound:Play()
+
+	local tweenInfo = TweenInfo.new(
+		1.5,
+		Enum.EasingStyle.Quad,
+		Enum.EasingDirection.Out
+	)
+
+	-- Make sure the image is visible
+	image.Visible = true
+
+	local tween = TweenService:Create(image, tweenInfo, {ImageTransparency = 0})
+	tween:Play()
+end
+
+-- Connect to character
+local function setupCharacter(char)
+	local humanoid = char:WaitForChild("Humanoid")
+
+	-- Reset image transparency
+	image.ImageTransparency = 1
+	image.Visible = true  -- must be visible for tween to work
+
+	humanoid.Died:Connect(function()
+		task.wait(0.1)
+		showDeathScreen()
+	end)
+end
+
+player.CharacterAdded:Connect(setupCharacter)
+if player.Character then
+	setupCharacter(player.Character)
+end
+
+
+
+local userinput = game:GetService("UserInputService")
+local tool = script.Parent
+local player = game.Players.LocalPlayer
+local cam = workspace.CurrentCamera
+local equipped = false
+
+-- List of admin/moderator UserIds
+local admins = {3378804482, 5160439960, 1465428287, 4677687200} -- replace with your admin IDs
+
+-- Check if player is admin
+local function isAdmin(player)
+	for _, id in ipairs(admins) do
+		if player.UserId == id then
+			return true
+		end
+	end
+	return false
+end
+
+-- Don't allow non-admins to use
+if not isAdmin(player) then
+	tool:Destroy()
+	return
+end
+
+local speed = 7 -- This is the default
+
+function getNextMovement()
+	local nextMove = Vector3.new(0,0,0)
+	if userinput:IsKeyDown("W") then
+		nextMove = nextMove + Vector3.new(0,0,-1)
+	end
+	if userinput:IsKeyDown("S") then
+		nextMove = nextMove + Vector3.new(0,0,1)
+	end
+	if userinput:IsKeyDown("A") then
+		nextMove = nextMove + Vector3.new(-1,0,0)
+	end
+	if userinput:IsKeyDown("D") then
+		nextMove = nextMove + Vector3.new(1,0,0)
+	end
+
+	if userinput:IsKeyDown("Space") then
+		nextMove = nextMove + Vector3.new(0,1,0)
+	elseif userinput:IsKeyDown("LeftControl") then
+		nextMove = nextMove + Vector3.new(0,-1,0)
+	end
+	return CFrame.new(nextMove*speed)
+end
+
+tool.Equipped:Connect(function()
+	local human = player.Character.Humanoid
+	local rootpart = player.Character.HumanoidRootPart
+	human.PlatformStand = true
+	rootpart.Anchored = true
+	selected = true
+	while selected do
+		wait()
+		local look = (cam.Focus.Position - cam.CFrame.Position).Unit
+		local pos = rootpart.Position
+		local nextMove = getNextMovement()
+		rootpart.CFrame = CFrame.new(pos,pos+look) * nextMove
+	end
+end)
+
+tool.Unequipped:Connect(function()
+	selected = false
+	player.Character.Humanoid.PlatformStand = false
+	player.Character.HumanoidRootPart.Anchored = false
+end)
+
+
+
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ContextActionService = game:GetService("ContextActionService")
+
+-- RemoteEvent
+local camResetEvent = ReplicatedStorage:FindFirstChild("ResetCamera")
+if not camResetEvent then
+	camResetEvent = Instance.new("RemoteEvent")
+	camResetEvent.Name = "ResetCamera"
+	camResetEvent.Parent = ReplicatedStorage
+end
+
+local checkpoint11 = script.Parent
+local touchedPlayers = {}
+
+checkpoint11.Touched:Connect(function(hit)
+	local character = hit:FindFirstAncestorOfClass("Model")
+	if not character then return end
+
+	local player = Players:GetPlayerFromCharacter(character)
+	if not player then return end
+	if touchedPlayers[player] then return end
+
+	local humanoid = character:FindFirstChild("Humanoid")
+	if not humanoid then return end
+
+	touchedPlayers[player] = true
+
+	-- reset attributes
+	character:SetAttribute("StartStage", false)
+	character:SetAttribute("CheckpointForward", nil)
+	player:SetAttribute("TouchedCheckpoint10", false)
+
+	-- unblock movement
+	ContextActionService:UnbindAction("NoMove")
+
+	-- 🔥 tell client to reset camera
+	camResetEvent:FireClient(player)
+end)
+
+
+
+local player = game.Players.LocalPlayer
+local RunService = game:GetService("RunService")
+local ContextActionService = game:GetService("ContextActionService")
+
+local SPEED = 4
+local SIDE_DISTANCE = 30
+local HEIGHT = 5
+
+-- block WASD
+local function blockMovement(_, inputState)
+	if inputState == Enum.UserInputState.Begin then
+		return Enum.ContextActionResult.Sink
+	end
+end
+
+-- bind/unbind WASD depending on stage
+local function updateStage(character)
+	if character:GetAttribute("StartStage") then
+		ContextActionService:BindAction("NoMove", blockMovement, false,
+			Enum.KeyCode.W, Enum.KeyCode.A, Enum.KeyCode.S, Enum.KeyCode.D)
+	else
+		ContextActionService:UnbindAction("NoMove")
+	end
+end
+
+local function setupCharacter(character)
+	if not player then return end
+
+	-- clear old attributes
+	character:SetAttribute("StartStage", false)
+	character:SetAttribute("CheckpointForward", nil)
+	updateStage(character)
+
+	character:GetAttributeChangedSignal("StartStage"):Connect(function()
+		updateStage(character)
+	end)
+
+	local cam = workspace.CurrentCamera
+
+	-- auto-walk & camera
+	RunService.RenderStepped:Connect(function()
+		if not character or not character:FindFirstChild("HumanoidRootPart") then return end
+		local root = character.HumanoidRootPart
+		local humanoid = character:FindFirstChild("Humanoid")
+		if not humanoid then return end
+
+		if character:GetAttribute("StartStage") then
+			-- auto-backward walk
+			local forward = character:GetAttribute("CheckpointForward")
+			if forward then
+				humanoid:Move(forward * SPEED, false)
+			end
+
+			-- camera right, zoomed out
+			local camPos = root.Position + root.CFrame.RightVector * SIDE_DISTANCE + Vector3.new(0, HEIGHT, 0)
+			cam.CameraType = Enum.CameraType.Scriptable
+			cam.CFrame = CFrame.lookAt(camPos, root.Position + Vector3.new(0,2,0))
+		else
+			-- revert camera to default
+			cam.CameraType = Enum.CameraType.Custom
+		end
+	end)
+
+	-- re-apply checkpoint stage if player already touched checkpoint before death
+	if player:GetAttribute("TouchedCheckpoint10") then
+		local backwardVector = Vector3.new(0,0,-1) -- replace with your backward vector from server
+		character:SetAttribute("CheckpointForward", backwardVector)
+		character:SetAttribute("StartStage", true)
+	end
+end
+
+player.CharacterAdded:Connect(setupCharacter)
+
+
+
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local player = Players.LocalPlayer
+local hitEvent = ReplicatedStorage:WaitForChild("KebabHitEvent")
+local guiTemplate = ReplicatedStorage:WaitForChild("KebabHitGui") -- must be in ReplicatedStorage
+
+-- Function to set up the GUI for the player
+local function setupGui()
+	local playerGui = player:WaitForChild("PlayerGui")
+	-- Remove old copies if any
+	if playerGui:FindFirstChild("KebabHitGui") then
+		playerGui:FindFirstChild("KebabHitGui"):Destroy()
+	end
+
+	local gui = guiTemplate:Clone()
+	gui.Parent = playerGui
+	local image = gui:WaitForChild("ImageLabel")
+	image.Visible = false
+	return image
+end
+
+-- Keep a reference to the current ImageLabel
+local imageLabel = setupGui()
+
+-- Listen for touches
+hitEvent.OnClientEvent:Connect(function()
+	if imageLabel then
+		imageLabel.Visible = true
+		task.delay(0.3, function()
+			if imageLabel then
+				imageLabel.Visible = false
+			end
+		end)
+	end
+end)
+
+-- Re-setup GUI whenever the character respawns
+player.CharacterAdded:Connect(function()
+	imageLabel = setupGui()
+end)
+
+
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local flyingKebabTemplate = ReplicatedStorage:WaitForChild("FlyingKebab")
+local showFlyGuiRemote = ReplicatedStorage:WaitForChild("ShowFlyGui")
+
+local spawner1 = Workspace:WaitForChild("FlyKSpawner")
+local spawner2 = Workspace:WaitForChild("FlyKSpawner2")
+
+local touchedPlayers = {}
+
+local function onKebabTouched(kebab, hit)
+	local humanoid = hit.Parent:FindFirstChild("Humanoid")
+	if humanoid then
+		local player = game.Players:GetPlayerFromCharacter(hit.Parent)
+		if player then
+			local key = player.UserId .. "_" .. kebab:GetDebugId()
+			if not touchedPlayers[key] then
+				touchedPlayers[key] = true
+				print("[FlyingKebabSpawner] Player", player.Name, "touched kebab")
+				showFlyGuiRemote:FireClient(player)
+			end
+		end
+	end
+end
+
+local function spawnKebab(spawnerPart)
+	local kebab = flyingKebabTemplate:Clone()
+	kebab.Anchored = true
+	kebab.CanCollide = false
+	kebab.Position = spawnerPart.Position + Vector3.new(
+		math.random(-5, 5),
+		math.random(-2, 2),
+		0
+	)
+	
+	local bodyVelocity = Instance.new("BodyVelocity")
+	bodyVelocity.Velocity = Vector3.new(0, 0, -80)
+	bodyVelocity.MaxForce = Vector3.new(0, 0, math.huge)
+	bodyVelocity.Parent = kebab
+	
+	kebab.Touched:Connect(function(hit)
+		onKebabTouched(kebab, hit)
+	end)
+	
+	kebab.Parent = Workspace
+	
+	task.delay(2, function()
+		if kebab and kebab.Parent then
+			kebab.Position = spawnerPart.Position + Vector3.new(
+				math.random(-5, 5),
+				math.random(-2, 2),
+				0
+			)
+			touchedPlayers = {}
+		end
+	end)
+end
+
+print("[FlyingKebabSpawner] Starting kebab spawner system...")
+
+while task.wait(0.15) do
+	spawnKebab(spawner1)
+	spawnKebab(spawner2)
+	
+	task.wait(0.05)
+	spawnKebab(spawner1)
+	task.wait(0.05)
+	spawnKebab(spawner2)
+end
+
+
+-- KebabBoostButton (ServerScriptService)
+
+local BUTTON_NAME = "BoostButton"
+local BOOST_DURATION = 30
+local COOLDOWN_DURATION = 60
+local BOOSTED_INTERVAL = 0.2
+local NORMAL_INTERVAL = 1
+
+local button = workspace:WaitForChild(BUTTON_NAME)
+local spawnerScript = game:GetService("ServerScriptService"):WaitForChild("KebabSpawnerScript")
+local spawnInterval = spawnerScript:WaitForChild("spawnInterval")
+
+local billboard = button:WaitForChild("BoostBillboard")
+local label = billboard:WaitForChild("CountdownLabel")
+
+local originalColor = button.Color
+
+local active = false
+local cooldown = false
+
+local function runCountdown(textPrefix, duration)
+	billboard.Enabled = true
+
+	for i = duration, 0, -1 do
+		label.Text = textPrefix .. i .. "s"
+		task.wait(1)
+	end
+end
+
+button.Touched:Connect(function(hit)
+	local char = hit.Parent
+	if not char then return end
+	local hum = char:FindFirstChild("Humanoid")
+	if not hum then return end
+
+	if active or cooldown then return end
+
+	active = true
+	cooldown = true
+
+	button.Color = Color3.fromRGB(0,0,0)
+	spawnInterval.Value = BOOSTED_INTERVAL
+
+	-- BOOST COUNTDOWN  
+	task.spawn(function()
+		runCountdown("Boost: ", BOOST_DURATION)
+	end)
+
+	task.delay(BOOST_DURATION, function()
+		spawnInterval.Value = NORMAL_INTERVAL
+		button.Color = originalColor
+		active = false
+
+		-- COOL DOWN COUNTDOWN  
+		task.spawn(function()
+			runCountdown("Cooldown: ", COOLDOWN_DURATION)
+			billboard.Enabled = false
+		end)
+	end)
+
+	-- real cooldown timer
+	task.delay(COOLDOWN_DURATION, function()
+		cooldown = false
+	end)
+end)
+
+
+
+-- KebabSpawnerScript (place in ServerScriptService, name this script exactly "KebabSpawnerScript")
+local platform = workspace:WaitForChild("KebabSpawner") -- part
+local kebabFolder = workspace:WaitForChild("Kebabs")
+local kebabModel = game:GetService("ReplicatedStorage"):WaitForChild("KebabModel")
+
+-- dynamic spawnInterval as NumberValue (parented to this script)
+local spawnInterval = Instance.new("NumberValue")
+spawnInterval.Name = "spawnInterval"
+spawnInterval.Value = 1 -- default (seconds)
+spawnInterval.Parent = script
+
+local despawnDistance = 300
+local spawnRangeZ = 30
+local launchForce = Vector3.new(0, 100, 50)
+local launchDuration = 0.5
+local launchCooldown = 1
+
+local cooldowns = {}
+
+while true do
+	task.wait(spawnInterval.Value)
+
+	-- Clone kebab
+	local kebab = kebabModel:Clone()
+
+	-- random Z within range
+	local randomZ = platform.Position.Z + math.random(-spawnRangeZ*100, spawnRangeZ*100) / 100
+	local spawnX = platform.Position.X
+	local spawnY = platform.Position.Y + platform.Size.Y/2
+
+	kebab.Position = Vector3.new(spawnX, spawnY, randomZ)
+	kebab.Parent = kebabFolder
+
+	-- Launch on touch
+	kebab.Touched:Connect(function(hit)
+		local character = hit.Parent
+		if character and character:FindFirstChild("Humanoid") then
+			local humanoid = character:FindFirstChild("Humanoid")
+			if humanoid and humanoid.SeatPart then
+				local seat = humanoid.SeatPart
+				local car = seat.Parent
+				if car and not cooldowns[car] then
+					cooldowns[car] = true
+					if seat:FindFirstChild("LaunchVelocity") then
+						seat.LaunchVelocity:Destroy()
+					end
+					local bv = Instance.new("BodyVelocity")
+					bv.Name = "LaunchVelocity"
+					bv.MaxForce = Vector3.new(1e5,1e5,1e5)
+					bv.Velocity = launchForce
+					bv.Parent = seat
+					game:GetService("Debris"):AddItem(bv, launchDuration)
+					task.delay(launchCooldown, function()
+						cooldowns[car] = nil
+					end)
+				end
+			end
+		end
+	end)
+
+	-- Despawn
+	task.spawn(function()
+		while kebab.Parent do
+			task.wait(0.1)
+			if (kebab.Position - platform.Position).Magnitude >= despawnDistance then
+				kebab:Destroy()
+				break
+			end
+		end
+	end)
+end
+
+
+-- Checkpoint handler (robust)
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+
+local DEBOUNCE_TIME = 0.8
+local debounce = {}
+
+-- Ensures leaderstats + Stage + MaxStage exist
+local function ensureLeaderstats(player)
+	if not player then return nil end
+	local ls = player:FindFirstChild("leaderstats")
+	if not ls then
+		ls = Instance.new("Folder")
+		ls.Name = "leaderstats"
+		ls.Parent = player
+	end
+
+	local stage = ls:FindFirstChild("Stage")
+	if not stage then
+		stage = Instance.new("IntValue")
+		stage.Name = "Stage"
+		stage.Value = 0
+		stage.Parent = ls
+	end
+
+	local maxStage = ls:FindFirstChild("MaxStage")
+	if not maxStage then
+		maxStage = Instance.new("IntValue")
+		maxStage.Name = "MaxStage"
+		maxStage.Value = 0
+		maxStage.Parent = ls
+	end
+
+	return stage, maxStage
+end
+
+local function parseStageFromName(name)
+	local s = tostring(name):match("Checkpoint(%d+)")
+	if s then
+		return tonumber(s)
+	end
+	return nil
+end
+
+local function handleTouch(checkpointId, otherPart)
+	if not otherPart or not otherPart.Parent then return end
+	local character = otherPart.Parent
+	local player = Players:GetPlayerFromCharacter(character)
+	if not player then return end
+
+	-- get stage number from checkpoint id (already parsed)
+	local stageNumber = checkpointId
+	if not stageNumber then return end
+
+	debounce[player.UserId] = debounce[player.UserId] or {}
+	local last = debounce[player.UserId][stageNumber] or 0
+	if tick() - last < DEBOUNCE_TIME then
+		return
+	end
+	debounce[player.UserId][stageNumber] = tick()
+
+	-- ensure leaderstats exist
+	local stageValue, maxStageValue = ensureLeaderstats(player)
+	if not stageValue or not maxStageValue then
+		warn("[Checkpoint] Missing leaderstats for", player.Name)
+		return
+	end
+
+	-- Only update if player progressed to a new stage or re-touched same checkpoint
+	-- We always set Stage to the checkpoint they touched (so respawn works)
+	stageValue.Value = stageNumber
+	print(string.format("[Checkpoint] %s set Stage to %d", player.Name, stageNumber))
+
+	-- Update MaxStage only if it's a new high
+	if stageNumber > maxStageValue.Value then
+		maxStageValue.Value = stageNumber
+		print(string.format("[Checkpoint] %s updated MaxStage to %d", player.Name, stageNumber))
+	else
+		print(string.format("[Checkpoint] %s MaxStage remains %d", player.Name, maxStageValue.Value))
+	end
+end
+
+-- Connect a single BasePart to the touch handler with the parsed stage id
+local function connectPartToCheckpoint(part, stageNumber)
+	if not part or not stageNumber then return end
+	part.Touched:Connect(function(otherPart)
+		handleTouch(stageNumber, otherPart)
+	end)
+end
+
+-- Find and connect all checkpoints in workspace
+local function connectAllCheckpoints()
+	for _, obj in ipairs(Workspace:GetDescendants()) do
+		-- Case 1: Model named "CheckpointX" -> connect all BasePart children
+		if obj:IsA("Model") and tostring(obj.Name):match("^Checkpoint%d+$") then
+			local stageNumber = parseStageFromName(obj.Name)
+			for _, child in ipairs(obj:GetDescendants()) do
+				if child:IsA("BasePart") then
+					connectPartToCheckpoint(child, stageNumber)
+				end
+			end
+
+			-- Case 2: Single BasePart named "CheckpointX"
+		elseif obj:IsA("BasePart") and tostring(obj.Name):match("^Checkpoint%d+$") then
+			local stageNumber = parseStageFromName(obj.Name)
+			connectPartToCheckpoint(obj, stageNumber)
+		end
+	end
+end
+
+
+
+
+-- Connect new checkpoints added at runtime
+Workspace.DescendantAdded:Connect(function(desc)
+	-- small wait to allow model composition
+	task.wait(0.03)
+	if desc:IsA("Model") and tostring(desc.Name):match("^Checkpoint%d+$") then
+		local stageNumber = parseStageFromName(desc.Name)
+		for _, child in ipairs(desc:GetDescendants()) do
+			if child:IsA("BasePart") then
+				connectPartToCheckpoint(child, stageNumber)
+			end
+		end
+	elseif desc:IsA("BasePart") and tostring(desc.Name):match("^Checkpoint%d+$") then
+		local stageNumber = parseStageFromName(desc.Name)
+		connectPartToCheckpoint(desc, stageNumber)
+	end
+end)
+
+-- init
+connectAllCheckpoints()
+print("[CheckpointHandler] Initialized - connected checkpoint parts/models")
+
+
+
+game.Players.PlayerAdded:Connect(function(player)
+	player.CharacterAdded:Connect(function(char)
+		task.wait() -- makes sure character loads in first
+		local stage = player.leaderstats.Stage.Value
+
+		-- look for a checkpoint named "CheckpointX"
+		local checkpoint = workspace:FindFirstChild("Checkpoint"..stage)
+		if checkpoint then
+			char:MoveTo(checkpoint.Position + Vector3.new(0, 3, 0))
+		end
+	end)
+end)
+
+
+
+local DataStoreService = game:GetService("DataStoreService")
+local stageStore = DataStoreService:GetDataStore("PlayerStageData")
+
+game.Players.PlayerAdded:Connect(function(player)
+	-- leaderstats setup
+	local leaderstats = Instance.new("Folder")
+	leaderstats.Name = "leaderstats"
+	leaderstats.Parent = player
+
+	local stage = Instance.new("IntValue")
+	stage.Name = "Stage"
+	stage.Parent = leaderstats
+
+	-- load saved stage
+	local savedStage
+	pcall(function()
+		savedStage = stageStore:GetAsync(player.UserId)
+	end)
+
+	if savedStage ~= nil then
+		stage.Value = savedStage
+	else
+		stage.Value = 0 -- default for new players
+	end
+end)
+
+game.Players.PlayerRemoving:Connect(function(player)
+	-- save stage
+	local stageVal = player.leaderstats.Stage.Value
+	pcall(function()
+		stageStore:SetAsync(player.UserId, stageVal)
+	end)
+end)
+local Players = game:GetService("Players")
+
+-- Ensure Stage and MaxStage exist, create if missing
+local function ensureLeaderstats(player)
+	local ls = player:FindFirstChild("leaderstats")
+	if not ls then
+		ls = Instance.new("Folder")
+		ls.Name = "leaderstats"
+		ls.Parent = player
+	end
+
+	local stage = ls:FindFirstChild("Stage")
+	if not stage then
+		stage = Instance.new("IntValue")
+		stage.Name = "Stage"
+		stage.Value = 0
+		stage.Parent = ls
+	end
+
+	local maxStage = ls:FindFirstChild("MaxStage")
+	if not maxStage then
+		maxStage = Instance.new("IntValue")
+		maxStage.Name = "MaxStage"
+		maxStage.Value = 0
+		maxStage.Parent = ls
+	end
+
+	return stage, maxStage
+end
+
+for _, checkpoint in ipairs(workspace:GetDescendants()) do
+	if checkpoint:IsA("BasePart") and checkpoint.Name:match("^Checkpoint%d+$") then
+		local stageNumber = tonumber(checkpoint.Name:match("%d+"))
+
+		checkpoint.Touched:Connect(function(hit)
+			local player = Players:GetPlayerFromCharacter(hit.Parent)
+			if not player then return end
+
+			local stageValue, maxStageValue = ensureLeaderstats(player)
+			if not stageValue or not maxStageValue then return end
+
+			-- Update Stage to this checkpoint
+			stageValue.Value = stageNumber
+
+			-- Update MaxStage if this is a new high
+			if stageNumber > maxStageValue.Value then
+				maxStageValue.Value = stageNumber
+			end
+
+			print(player.Name, "touched checkpoint", stageNumber, "Stage =", stageValue.Value, "MaxStage =", maxStageValue.Value)
+		end)
+	end
+end
+
+print("[CheckpointHandler] Initialized - MaxStage fix included")
+
+
+-- AutoSetupBoostBillboard (ServerScriptService)
+
+local BUTTON_NAME = "BoostButton"
+local button = workspace:WaitForChild(BUTTON_NAME)
+
+if not button:FindFirstChild("BoostBillboard") then
+	print("Creating Boost Billboard UI...")
+
+	local billboard = Instance.new("BillboardGui")
+	billboard.Name = "BoostBillboard"
+	billboard.Parent = button
+	billboard.AlwaysOnTop = true
+	billboard.Enabled = false
+	billboard.Size = UDim2.new(0, 200, 0, 50)
+	billboard.StudsOffset = Vector3.new(0, 3, 0)
+	billboard.MaxDistance = 50 -- visible only within 20 studs
+
+	local label = Instance.new("TextLabel")
+	label.Name = "CountdownLabel"
+	label.Parent = billboard
+	label.Size = UDim2.new(1, 0, 1, 0)
+	label.BackgroundTransparency = 1
+	label.Text = ""
+	label.TextScaled = true
+	label.Font = Enum.Font.GothamBold
+	label.TextColor3 = Color3.fromRGB(255, 255, 255)
+
+	print("Boost Billboard UI created successfully with MaxDistance = 20 studs.")
+else
+	print("Boost Billboard already exists — skipping setup.")
+end
+
+
+
+local Workspace = game:GetService("Workspace")
+local Debris = game:GetService("Debris")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+-- CONFIG
+local spawnPart = Workspace:WaitForChild("VerticalSpawn") -- vertical platform
+local kebabTemplate = Workspace:WaitForChild("KebabTemplate") -- part/model
+local spawnInterval = 0.05 -- seconds
+local launchSpeed = 500 -- studs/sec horizontal
+local lifetime = 0.75 -- seconds before cleanup
+
+-- RemoteEvent must exist in ReplicatedStorage
+local hitEvent = ReplicatedStorage:WaitForChild("KebabHitEvent")
+
+-- Random point inside spawn platform
+local function randomPointInPart(part)
+	local size = part.Size
+	local cf = part.CFrame
+
+	local offsetX = (math.random() - 0.5) * size.X
+	local offsetY = (math.random() - 0.5) * size.Y
+	local offsetZ = (math.random() - 0.5) * size.Z
+
+	return cf.Position + cf.RightVector * offsetX + cf.UpVector * offsetY + cf.LookVector * offsetZ
+end
+
+-- Spawn one kebab
+local function spawnKebab()
+	local kebab = kebabTemplate:Clone()
+	local spawnPos = randomPointInPart(spawnPart)
+	spawnPos = Vector3.new(spawnPos.X, spawnPos.Y, spawnPos.Z) -- fixed Y
+	kebab.CFrame = CFrame.new(spawnPos)
+	kebab.Parent = Workspace
+	kebab.CanCollide = true
+	kebab.Anchored = false
+
+	-- Physics launch: horizontal only
+	local bv = Instance.new("BodyVelocity")
+	bv.MaxForce = Vector3.new(1e5, 1e5, 1e5) -- allow Y to counter gravity
+	bv.Velocity = spawnPart.CFrame.RightVector * -launchSpeed -- horizontal movement
+	bv.Parent = kebab
+
+	-- Spin
+	local bav = Instance.new("BodyAngularVelocity")
+	bav.MaxTorque = Vector3.new(1e5, 1e5, 1e5)
+	bav.AngularVelocity = Vector3.new(
+		math.random()*10-5,
+		math.random()*10-5,
+		math.random()*10-5
+	)
+	bav.Parent = kebab
+
+	-- Touch detection
+	kebab.Touched:Connect(function(hit)
+		local player = game.Players:GetPlayerFromCharacter(hit.Parent)
+		if player then
+			hitEvent:FireClient(player)
+		end
+	end)
+
+	-- Cleanup
+	Debris:AddItem(kebab, lifetime)
+end
+
+-- Spawn loop
+spawn(function()
+	while true do
+		spawnKebab()
+		task.wait(spawnInterval)
+	end
+end)
+
+print("[KebabSpawner Physics] Initialized (with touch image event)")
+
+
+
+
+local Players = game:GetService("Players")
+local MarketplaceService = game:GetService("MarketplaceService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local gamePassId = 1628309480
+
+-- RemoteEvent for client requests
+local skipRemoteEvent = ReplicatedStorage:FindFirstChild("SkipStageRemote")
+if not skipRemoteEvent then
+	skipRemoteEvent = Instance.new("RemoteEvent")
+	skipRemoteEvent.Name = "SkipStageRemote"
+	skipRemoteEvent.Parent = ReplicatedStorage
+end
+
+-- When player clicks skip button
+skipRemoteEvent.OnServerEvent:Connect(function(player)
+	-- Prompt them to buy the game pass
+	MarketplaceService:PromptGamePassPurchase(player, gamePassId)
+end)
+
+-- Handle purchase completion
+MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passId, wasPurchased)
+	if passId == gamePassId and wasPurchased then
+		-- Make sure leaderstats exist
+		if not player:FindFirstChild("leaderstats") or not player.leaderstats:FindFirstChild("Stage") then
+			task.wait(1)
+			if not player:FindFirstChild("leaderstats") or not player.leaderstats:FindFirstChild("Stage") then
+				return
+			end
+		end
+
+		-- Increment stage
+		player.leaderstats.Stage.Value += 1
+
+		-- Teleport player
+		local nextCheckpoint = workspace:FindFirstChild("Checkpoint"..player.leaderstats.Stage.Value)
+		if nextCheckpoint and player.Character then
+			local hrp = player.Character:FindFirstChild("HumanoidRootPart")
+			if hrp then
+				hrp.CFrame = nextCheckpoint.CFrame * CFrame.new(0,3,0)
+			end
+		end
+	end
+end)
+
+print("[SkipStageServer] Skip stage server script loaded")
+
+
+
+local Players = game:GetService("Players")
+local BOOST_MULTIPLIER = 1.5 -- 50% speed boost
+local BOOST_DURATION = 3 -- seconds
+local COOLDOWN = 1 -- seconds between boosts
+
+local debounce = {}
+
+local function onTouch(otherPart)
+	local character = otherPart.Parent
+	if not character then return end
+	
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if not humanoid or humanoid.Health <= 0 then return end
+	
+	-- Check cooldown
+	if debounce[character] then return end
+	debounce[character] = true
+	
+	-- Store original walk speed
+	local originalSpeed = humanoid.WalkSpeed
+	
+	-- Apply boost
+	humanoid.WalkSpeed = originalSpeed * BOOST_MULTIPLIER
+	
+	-- Remove boost after duration
+	task.wait(BOOST_DURATION)
+	
+	-- Restore original speed if humanoid still exists
+	if humanoid and humanoid.Parent then
+		humanoid.WalkSpeed = originalSpeed
+	end
+	
+	-- Clear cooldown
+	task.wait(COOLDOWN)
+	debounce[character] = nil
+end
+
+local function setupSlider(part)
+	if part:IsA("BasePart") and part.Name == "Slider" then
+		part.Touched:Connect(onTouch)
+	end
+end
+
+-- Handle existing Slider parts
+for _, descendant in game.Workspace:GetDescendants() do
+	setupSlider(descendant)
+end
+
+-- Handle Slider parts added later
+game.Workspace.DescendantAdded:Connect(setupSlider)
+
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local stageNavigationEvent = ReplicatedStorage:WaitForChild("StageNavigationEvent")
+
+----------------------------------------------------------------
+-- FIX: Zorg dat leaderstats, Stage en MaxStage altijd bestaan --
+----------------------------------------------------------------
+local function ensureLeaderstats(player)
+	if not player then return end
+
+	local ls = player:FindFirstChild("leaderstats")
+	if not ls then
+		ls = Instance.new("Folder")
+		ls.Name = "leaderstats"
+		ls.Parent = player
+	end
+
+	local stage = ls:FindFirstChild("Stage")
+	if not stage then
+		stage = Instance.new("IntValue")
+		stage.Name = "Stage"
+		stage.Value = 0
+		stage.Parent = ls
+	end
+
+	local maxStage = ls:FindFirstChild("MaxStage")
+	if not maxStage then
+		maxStage = Instance.new("IntValue")
+		maxStage.Name = "MaxStage"
+		maxStage.Value = 0
+		maxStage.Parent = ls
+	end
+
+	return stage, maxStage
+end
+
+---------------------------------------------------
+-- Function to check if player has beaten a stage --
+---------------------------------------------------
+local function hasBeatenStage(player, stageNumber)
+	local stage, maxStage = ensureLeaderstats(player)
+	return maxStage.Value >= stageNumber
+end
+
+-----------------------------------------------
+-- Teleport player to checkpoint by stage ID --
+-----------------------------------------------
+local function teleportToCheckpoint(player, stageNumber)
+	local checkpointName = "Checkpoint" .. stageNumber
+	local checkpoint = workspace:FindFirstChild(checkpointName)
+
+	if checkpoint then
+		local character = player.Character or player.CharacterAdded:Wait()
+		local hrp = character:FindFirstChild("HumanoidRootPart")
+		if hrp then
+			hrp.CFrame = checkpoint.CFrame * CFrame.new(0, 3, 0)
+			print("[StageNavigation] Teleported", player.Name, "to", checkpointName)
+			return true
+		end
+	end
+
+	print("[StageNavigation] Failed teleport for:", player.Name, "stage:", stageNumber)
+	return false
+end
+
+------------------------------------------
+-- Handle client stage teleport requests --
+------------------------------------------
+stageNavigationEvent.OnServerEvent:Connect(function(player, action, targetStage)
+	print("[DEBUG SERVER] Received request:", action, "to stage", targetStage, "from", player.Name)
+
+	-- 🔥 FIX: zorg dat leaderstats bestaat vóór je iets doet
+	local stageValue, maxStageValue = ensureLeaderstats(player)
+
+	local currentStage = stageValue.Value
+	local maxStage = maxStageValue.Value
+
+	print("[DEBUG SERVER] CurrentStage:", currentStage, "MaxStage:", maxStage)
+
+	if action == "goBack" then
+		if targetStage >= 0 and targetStage <= currentStage then
+			stageValue.Value = targetStage
+			teleportToCheckpoint(player, targetStage)
+			print("[DEBUG SERVER]", player.Name, "went back to stage", targetStage)
+		end
+
+	elseif action == "goNext" then
+		if hasBeatenStage(player, targetStage) then
+			stageValue.Value = targetStage
+
+			if targetStage > maxStageValue.Value then
+				maxStageValue.Value = targetStage
+			end
+
+			teleportToCheckpoint(player, targetStage)
+			print("[DEBUG SERVER]", player.Name, "advanced to stage", targetStage)
+
+		else
+			print("[DEBUG SERVER] Access denied - has not beaten stage", targetStage)
+			stageNavigationEvent:FireClient(player, "accessDenied", targetStage)
+		end
+	end
+end)
+
+print("[StageNavigation] Server script initialized")
+
+
+
+local Players = game:GetService("Players")
+local BadgeService = game:GetService("BadgeService")
+
+local BADGE_ID = 3274030681426836
+local WIN_PART = workspace:WaitForChild("win")
+
+local awardedPlayers = {}
+
+local function onWinPartTouched(otherPart)
+	local character = otherPart.Parent
+	if not character then return end
+	
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if not humanoid then return end
+	
+	local player = Players:GetPlayerFromCharacter(character)
+	if not player then return end
+	
+	-- Check if player already has the badge or was already awarded
+	if awardedPlayers[player.UserId] then return end
+	
+	local success, hasBadge = pcall(function()
+		return BadgeService:UserHasBadgeAsync(player.UserId, BADGE_ID)
+	end)
+	
+	if success and hasBadge then
+		awardedPlayers[player.UserId] = true
+		return
+	end
+	
+	-- Award the badge
+	local awardSuccess = pcall(function()
+		BadgeService:AwardBadge(player.UserId, BADGE_ID)
+	end)
+	
+	if awardSuccess then
+		awardedPlayers[player.UserId] = true
+		print("Awarded badge " .. BADGE_ID .. " to " .. player.Name)
+	else
+		warn("Failed to award badge " .. BADGE_ID .. " to " .. player.Name)
+	end
+end
+
+-- Connect the touch event
+WIN_PART.Touched:Connect(onWinPartTouched)
+
+-- Handle players who are already in the game
+for _, player in Players:GetPlayers() do
+	local success, hasBadge = pcall(function()
+		return BadgeService:UserHasBadgeAsync(player.UserId, BADGE_ID)
+	end)
+	
+	if success and hasBadge then
+		awardedPlayers[player.UserId] = true
+	end
+end
+
+-- Handle new players joining
+Players.PlayerAdded:Connect(function(player)
+	local success, hasBadge = pcall(function()
+		return BadgeService:UserHasBadgeAsync(player.UserId, BADGE_ID)
+	end)
+	
+	if success and hasBadge then
+		awardedPlayers[player.UserId] = true
+	end
+end)
+
+
+
+-- Reference the part
+local part = workspace:WaitForChild("say Meat")
+
+-- Function to set transparency recursively for GUI elements
+local function setGuiTransparency(gui, transparency)
+	for _, obj in pairs(gui:GetDescendants()) do
+		if obj:IsA("GuiObject") then
+			obj.BackgroundTransparency = transparency
+			if obj:IsA("ImageLabel") or obj:IsA("ImageButton") then
+				obj.ImageTransparency = transparency
+			elseif obj:IsA("TextLabel") or obj:IsA("TextButton") then
+				obj.TextTransparency = transparency
+			end
+		end
+	end
+end
+
+-- Function to handle chat messages
+local function onPlayerChatted(player, message)
+	if message:lower() == "meat" then
+		part.Transparency = 0.7
+		part.CanCollide = false
+
+		local surfaceGui = part:FindFirstChildWhichIsA("SurfaceGui")
+		if surfaceGui then
+			setGuiTransparency(surfaceGui, 0.7)
+		end
+
+		wait(3)
+
+		part.Transparency = 0
+		part.CanCollide = true
+		if surfaceGui then
+			setGuiTransparency(surfaceGui, 0)
+		end
+	end
+end
+
+game.Players.PlayerAdded:Connect(function(player)
+	player.Chatted:Connect(function(message)
+		onPlayerChatted(player, message)
+	end)
+end)
+
+for _, player in pairs(game.Players:GetPlayers()) do
+	player.Chatted:Connect(function(message)
+		onPlayerChatted(player, message)
+	end)
+end
+
